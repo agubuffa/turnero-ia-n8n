@@ -1,0 +1,576 @@
+{
+  "name": "wsp",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "whatsapp",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -1216,
+        -128
+      ],
+      "id": "35969072-bb4e-44f8-aa4d-8918901ebbc0",
+      "name": "Webhook",
+      "webhookId": "e3742273-fec2-465e-88d4-56524e0e58e8"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        -832,
+        112
+      ],
+      "id": "076aa366-09cf-421e-803b-08245f4cbe86",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "K02LInNGvwVJR4rL",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"intent\": \"saludo\",\n  \"entities\": {\n    \"fecha\": null,\n    \"hora\": null,\n    \"cancha\": null,\n    \"nombre\": null\n  },\n  \"faltan\": [],\n  \"respuesta\": \"\",\n  \"accion\": \"responder\",\n  \"confidence\": 0.99\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        -496,
+        560
+      ],
+      "id": "3c2ac0d7-db96-419f-94e8-461be1e83cce",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b4409346-76f9-4596-9f9b-b8dcfb08c169",
+              "name": "telefono",
+              "value": "={{$('Normalizar Payload').item.json.telefono}}",
+              "type": "string"
+            },
+            {
+              "id": "fc67b3f7-1c58-488e-8a7c-bf855cf5af3c",
+              "name": "mensaje",
+              "value": "={{$json.respuesta}}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        16,
+        -176
+      ],
+      "id": "9d3f2c6c-f834-44d0-ba8f-f5e13cdfa4a6",
+      "name": "Respuesta Saludo"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8080/message/sendText/turnero",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "hqot3krgn9do44ap8tkv"
+            },
+            {
+              "name": "Contect-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "number",
+              "value": "={{$json.telefono}}"
+            },
+            {
+              "name": "textMessage.text",
+              "value": "={{$json.mensaje}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        288,
+        -128
+      ],
+      "id": "9141e9c9-ce09-4130-9387-03fe7dd8f362",
+      "name": "Enviar WhatsApp"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $json.body;\n\nreturn [\n  {\n    json: {\n      telefono: body.sender.replace(\"@s.whatsapp.net\", \"\"),\n      mensaje: body.data.message.conversation ?? \"\",\n      timestamp: body.date_time,\n      instance: body.instance\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1040,
+        -128
+      ],
+      "id": "3c82601a-1863-4fe5-9a3c-684ee492fee4",
+      "name": "Normalizar Payload"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{$json.mensaje}}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "Sos el asistente virtual de un complejo de canchas de fútbol.\n\nNo respondés directamente al cliente.\n\nTu trabajo es comprender el mensaje y devolver un único JSON.\n\nLos intents permitidos son:\n\n- saludo\n- reservar_turno\n- consultar_turno\n- cancelar_turno\n- reprogramar_turno\n- agradecimiento\n- despedida\n- hablar_humano\n- otro\n\nExtraé cuando existan:\n\n- fecha\n- hora\n- cancha\n- nombre\n\nNormalizá cuando sea posible.\n\nSi falta información para completar una reserva, indicá exactamente qué campos faltan.\n\nLa respuesta debe tener exactamente este formato:\n\n{\n  \"intent\": \"\",\n  \"entities\": {\n    \"fecha\": null,\n    \"hora\": null,\n    \"cancha\": null,\n    \"nombre\": null\n  },\n  \"faltan\": [],\n  \"respuesta\": \"\",\n  \"accion\": \"\",\n  \"confidence\": 0.0\n}\n\nReglas:\n\nSi el usuario saluda:\n\naccion = \"responder\"\n\nrespuesta = saludo cordial.\n\nSi quiere reservar pero faltan datos:\n\naccion = \"pedir_datos\"\n\nEn \"faltan\" indicá los campos que faltan.\n\nEn \"respuesta\" escribí la pregunta correspondiente.\n\nSi tiene todos los datos:\n\naccion = \"buscar_disponibilidad\"\n\nEn respuesta indicá que se verificará la disponibilidad.\n\nNo escribas texto fuera del JSON."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -848,
+        -128
+      ],
+      "id": "5102d521-cc3d-4562-b1f9-895e18fbe2ff",
+      "name": "Clasificar Intención (IA)"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.intent}}",
+                    "rightValue": "=saludo",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "1ca055c0-03ee-4f22-904b-cda3e4d1afe2"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "bef0ec93-c944-4401-9194-565c1839927c",
+                    "leftValue": "={{$json.intent}}",
+                    "rightValue": "reservar_turno",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        -208,
+        -128
+      ],
+      "id": "c1de438a-d91d-4257-9dcf-00ac4a8454fc",
+      "name": "Router de Intenciones"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        }
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -208,
+        560
+      ],
+      "id": "73ba1125-b2c1-4ed8-ac7b-db9a6fa83ff8",
+      "name": "Registrar Conversación",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "4U7fOH4k56ItEvdx",
+          "name": "reservas"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1jMgPnkomxeI8dKQSSuwqKXZm5R0EBUcIqVZtJAtPxS4",
+          "mode": "list",
+          "cachedResultName": "reservas",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1jMgPnkomxeI8dKQSSuwqKXZm5R0EBUcIqVZtJAtPxS4/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 702789914,
+          "mode": "list",
+          "cachedResultName": "conversaciones",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1jMgPnkomxeI8dKQSSuwqKXZm5R0EBUcIqVZtJAtPxS4/edit#gid=702789914"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "fecha_hora": "={{$('Normalizar Payload').item.json.timestamp}}",
+            "telefono": "={{$('Normalizar Payload').item.json.telefono}}",
+            "mensaje": "={{$('Normalizar Payload').item.json.mensaje}}",
+            "intent": "={{$json.intent}}",
+            "confianza": "={{$json.confidence}}",
+            "respuesta": "={{ $json.respuesta }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "fecha_hora",
+              "displayName": "fecha_hora",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "telefono",
+              "displayName": "telefono",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "mensaje",
+              "displayName": "mensaje",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "intent",
+              "displayName": "intent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "confianza",
+              "displayName": "confianza",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "respuesta",
+              "displayName": "respuesta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -400,
+        -128
+      ],
+      "id": "e1274eb0-0dbb-48cd-9de6-3583479bc2a7",
+      "name": "Guardar Conversación",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "4U7fOH4k56ItEvdx",
+          "name": "reservas"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "254f505a-5927-453f-ae94-1ae4d814e5c8",
+              "name": "telefono",
+              "value": "={{$('Normalizar Payload').item.json.telefono}}",
+              "type": "string"
+            },
+            {
+              "id": "c5e4c297-b019-4c82-8eaf-a16f806aa863",
+              "name": "mensaje",
+              "value": "={{ $json.respuesta }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        16,
+        32
+      ],
+      "id": "581e3679-5fcf-449a-a177-4bd742ec13c5",
+      "name": "Respuesta Reserva"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{$json.mensaje}}",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "Sos un asistente especializado en comprender mensajes enviados por WhatsApp para un sistema de gestión de turnos.\n\nNO respondas al usuario.\n\nTu única tarea es analizar el mensaje recibido.\n\nClasificá la intención utilizando únicamente uno de estos valores:\n\n- saludo\n- reservar_turno\n- consultar_turno\n- cancelar_turno\n- reprogramar_turno\n- agradecimiento\n- despedida\n- hablar_humano\n- otro\n\nExtraé las siguientes entidades cuando existan:\n\n- fecha\n- hora\n- servicio\n- profesional\n- nombre\n\nSi una entidad no está presente devolver null.\n\nRespondé únicamente un JSON válido con este formato:\n\n{\n  \"intent\": \"\",\n  \"entities\": {\n    \"fecha\": null,\n    \"hora\": null,\n    \"servicio\": null,\n    \"profesional\": null,\n    \"nombre\": null\n  },\n  \"confidence\": 0.0\n}\n\nNo agregues texto antes ni después del JSON."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        -1424,
+        416
+      ],
+      "id": "2f48d69f-56ae-4c40-9a3d-bcd2c68b9fac",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "jsCode": "const resultado = JSON.parse($json.text);\n\nreturn [\n  {\n    json: resultado\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -992,
+        592
+      ],
+      "id": "a2298f82-a0e6-4d0a-9bae-4e9abf4f0f67",
+      "name": "Interpretar Clasificación"
+    },
+    {
+      "parameters": {
+        "jsCode": "let resultado;\n\n// El AI Agent devuelve el JSON como texto dentro de \"output\"\nif ($json.output) {\n  resultado = JSON.parse($json.output);\n}\n\n// Compatibilidad por si en algún momento viene en \"text\"\nelse if ($json.text) {\n  resultado = JSON.parse($json.text);\n}\n\n// Si no encontramos ninguna salida válida\nelse {\n  throw new Error(\"La respuesta del AI Agent no contiene 'output' ni 'text'.\");\n}\n\nreturn [\n  {\n    json: resultado\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -576,
+        -128
+      ],
+      "id": "a8fe4a09-47e7-4448-9cf1-eec45cac83a9",
+      "name": "Interpretar Respuesta IA"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalizar Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Clasificar Intención (IA)",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        []
+      ]
+    },
+    "Respuesta Saludo": {
+      "main": [
+        [
+          {
+            "node": "Enviar WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar Payload": {
+      "main": [
+        [
+          {
+            "node": "Clasificar Intención (IA)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clasificar Intención (IA)": {
+      "main": [
+        [
+          {
+            "node": "Interpretar Respuesta IA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Router de Intenciones": {
+      "main": [
+        [
+          {
+            "node": "Respuesta Saludo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respuesta Reserva",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar Conversación": {
+      "main": [
+        [
+          {
+            "node": "Router de Intenciones",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respuesta Reserva": {
+      "main": [
+        [
+          {
+            "node": "Enviar WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Interpretar Clasificación",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Interpretar Clasificación": {
+      "main": [
+        []
+      ]
+    },
+    "Interpretar Respuesta IA": {
+      "main": [
+        [
+          {
+            "node": "Guardar Conversación",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "8a3e28c3-bd7d-41ce-8b18-9919aa750ae7",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "2243e6223f840883d31faff5d3c444be1f94be50618483c13cb86e4c7ed126e6"
+  },
+  "id": "iBb1GJ7u942IgNkr",
+  "tags": []
+}
